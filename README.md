@@ -49,7 +49,7 @@ Er wird nur durch einen Sync geschrieben. Der Sync gleicht **Eintrag für Eintra
 was nur in der Datenbank geändert oder neu ist, geht in den Ordner, was nur im Ordner geändert oder neu ist, in die
 Datenbank. Ein Eintrag, der auf beiden Seiten geändert, auf beiden neu oder auf einer Seite gelöscht wurde, ist ein
 **Konflikt**: er wird nie überschrieben oder gelöscht, und man entscheidet je Konflikt (Datenbank, Dateien oder später).
-Löschungen gehören nie zu den Sammelknöpfen. Die Richtung lässt sich auf eine Seite einschränken. Vor einem Sync in die
+Die Sammelknöpfe nehmen eine Löschung nur mit, wenn die andere Seite seit dem letzten Abgleich unverändert ist; jede andere Löschung wählt man einzeln. Die Richtung lässt sich auf eine Seite einschränken. Vor einem Sync in die
 Datenbank sichert der Dienst sie.
 
 Der **Auto-Sync** (je Projekt, Standard aus) gleicht nur Konfliktfreies ab, löscht nie und pausiert bei fehlendem Ordner,

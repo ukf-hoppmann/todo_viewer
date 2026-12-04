@@ -68,8 +68,8 @@ describe("SyncDialog explains a conflict", () => {
 		expect(screen.queryByTestId(ids.syncRecommended("d1", "database"))).toBeNull();
 		expect(card.textContent).toContain("Der Eintrag existiert unter neuem Namen weiter");
 		expect((screen.getByTestId(ids.syncChoice("d1", "files")) as HTMLInputElement).checked).toBe(false);
-		expect(screen.queryByTestId(ids.syncDifference("d1", "kind"))).toBeNull();
-		expect(screen.queryByTestId(ids.syncDifference("d1", "item"))).toBeNull();
+		expect(screen.queryByTestId(ids.syncValue("d1", "database", "kind"))).toBeNull();
+		expect(screen.queryByTestId(ids.syncValue("d1", "database", "item"))).toBeNull();
 	});
 
 	it("shows a text that exists on both sides as a line diff", async () => {
@@ -80,7 +80,7 @@ describe("SyncDialog explains a conflict", () => {
 		expect(diff.textContent).toContain("−alt");
 		expect(diff.textContent).toContain("+neu");
 		expect(screen.queryByTestId(ids.syncWhitespaceOnly("d3", "content"))).toBeNull();
-		expect(screen.queryByText("Datenbank")).toBeNull(); // keine Spaltenköpfe über dem Diff
+		expect(screen.queryByTestId(ids.syncValue("d3", "database", "content"))).toBeNull(); // der Text steht nur im Diff, nicht noch einmal in den Boxen
 	});
 
 	it("says so and writes out the empty line when only whitespace differs", async () => {
@@ -120,8 +120,8 @@ describe("SyncDialog mit der Mindmap", () => {
 		await renderDialog({ syncPreview: mindmap });
 
 		expect(screen.getByTestId(ids.syncConflict("n1")).textContent).toContain("Knoten NODE-001 · Idee · beide Seiten geändert");
-		expect(screen.getByTestId(ids.syncDifference("n1", "text")).textContent).toContain("Text");
-		expect(screen.getByTestId(ids.syncDifference("n1", "mark")).textContent).toContain("Markierung");
+		expect(screen.getByTestId(ids.syncValue("n1", "database", "text")).textContent).toContain("Text");
+		expect(screen.getByTestId(ids.syncValue("n1", "files", "mark")).textContent).toContain("Markierung");
 		expect(screen.getByTestId(ids.syncConflict("t1")).textContent).toContain("Map „Ideen“ · beide Seiten geändert");
 		expect(screen.getByTestId(ids.syncContext("d1")).textContent).toBe("Notiz zu Knoten NODE-001");
 		expect(screen.getByTestId(ids.syncConflict("d1")).textContent).toContain("NODE-001_notes.md · beide Seiten geändert");
@@ -145,9 +145,9 @@ describe("SyncDialog", () => {
 	it("shows the conflicts first with the fields that differ, then the transfers", async () => {
 		await renderDialog();
 
-		expect(screen.getByTestId(ids.syncDifference("u1", "status")).textContent).toContain("Open");
-		expect(screen.getByTestId(ids.syncDifference("u1", "status")).textContent).toContain("Completed");
-		expect(screen.queryByTestId(ids.syncDifference("u1", "title"))).toBeNull(); // gleiche Felder bleiben weg
+		expect(screen.getByTestId(ids.syncValue("u1", "database", "status")).textContent).toContain("Open");
+		expect(screen.getByTestId(ids.syncValue("u1", "files", "status")).textContent).toContain("Completed");
+		expect(screen.queryByTestId(ids.syncValue("u1", "database", "title"))).toBeNull(); // gleiche Felder bleiben weg
 		expect(screen.getByTestId(ids.syncConflict("u3")).textContent).toContain("in den Dateien gelöscht");
 		expect(screen.getByTestId(ids.syncTransfers).textContent).toContain("in die Dateien · anlegen · TASK-009");
 		expect(screen.getByTestId(ids.syncTransfers).textContent).toContain("in die Datenbank · ändern · STORY-002");
@@ -182,6 +182,37 @@ describe("SyncDialog", () => {
 		await waitFor(() => expect(backend.calls("POST", "core/sync/p1/execute")).toHaveLength(1));
 		expect(executeBody(backend)).toMatchObject({ decisions: [{ uid: "u1", choice: "files" }, { uid: "u2", choice: "files" }], delete_missing: false });
 		expect(screen.getByTestId(ids.syncConflict("u3")).textContent).toContain("gelöscht");
+	});
+
+	it("takes a deletion into the bulk button when the other side is unchanged, and says what was left out", async () => {
+		const base = preview();
+		const conflicts = base.conflicts.map((c) => (c.key === "u3" ? { ...c, database_changed: false } : c));
+		conflicts.push({ key: "u4", kind: "task", label: "TASK-004", conflict: "deleted_in_files", database: entry({ title: "Bearbeitet" }), files: null, database_changed: true, recommendation: "none", reason: "" } as never);
+		const backend = await renderDialog({ syncPreview: preview({ conflicts }) });
+
+		fireEvent.click(screen.getByTestId(ids.syncAll("files")));
+		expect(screen.getByTestId(ids.syncAllNote).textContent).toBe("3 gesetzt, 1 einzeln zu entscheiden.");
+		fireEvent.click(screen.getByTestId(ids.syncExecute));
+
+		await waitFor(() => expect(backend.calls("POST", "core/sync/p1/execute")).toHaveLength(1));
+		expect(executeBody(backend)).toMatchObject({
+			decisions: [{ uid: "u1", choice: "files" }, { uid: "u2", choice: "files" }, { uid: "u3", choice: "files" }],
+			delete_missing: true,
+		});
+	});
+
+	it("puts each side of a conflict into its own box, the missing side marked as deleted", async () => {
+		await renderDialog();
+
+		const database = screen.getByTestId(ids.syncSide("u3", "database"));
+		const files = screen.getByTestId(ids.syncSide("u3", "files"));
+		expect(database.textContent).toContain("Datenbank");
+		expect(files.textContent).toContain("Dateien");
+		expect(files.textContent).toContain("Gelöscht");
+		expect(database.contains(screen.getByTestId(ids.syncChoice("u3", "database")))).toBe(true);
+		expect(files.contains(screen.getByTestId(ids.syncChoice("u3", "files")))).toBe(true);
+		expect(database.contains(screen.getByTestId(ids.syncChoice("u3", "files")))).toBe(false);
+		expect(screen.getByTestId(ids.syncChoice("u3", "defer"))).toBeTruthy();
 	});
 
 	it("sends delete_missing only when a deleting choice was made for one conflict", async () => {

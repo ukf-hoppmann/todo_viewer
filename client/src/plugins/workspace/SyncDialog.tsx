@@ -14,11 +14,10 @@ import {
 	type SyncDirection,
 	type SyncResult,
 } from "./api";
-import { choiceBlocked, choiceEffect, decisionsOf, differences, documentContext, entryName, isDeletionConflict, isTextDiff, lineDiff, onlyWhitespaceDiffers, originKey, visibleWhitespace, withBulkChoice, type Choices, type DiffLine } from "./sync";
+import { bulkLeftOut, choiceBlocked, choiceEffect, decisionsOf, differences, documentContext, entryName, isDeletionConflict, isTextDiff, lineDiff, onlyWhitespaceDiffers, originKey, visibleWhitespace, withBulkChoice, type Choices, type DiffLine } from "./sync";
 import { workspaceTestIds } from "./testIds";
 
 const directions: SyncDirection[] = ["both", "to_files", "to_database"];
-const choices: SyncChoice[] = ["database", "files", "defer"];
 
 /** The name of an entry in a list: the mindmap's nodes, maps, and trees by their names, everything else by label or kind. */
 function useEntryName() {
@@ -44,8 +43,9 @@ function failureText(error: unknown, fallback: string): string {
 
 /**
  * The sync of one project: it loads the preview, shows the conflicts first (with the fields that differ), lets the
- * owner decide each one or all at once, and runs the sync. A decision that deletes an entry is never part of the
- * bulk buttons and needs its own choice; only then the server gets `delete_missing`.
+ * owner decide each one or all at once, and runs the sync. A bulk button takes a deletion only if the other side is
+ * unchanged since the last sync (it loses nothing); every other deletion needs its own choice. Only a deleting
+ * choice makes the server get `delete_missing`.
  */
 export function SyncDialog({ project, onClose }: { project: Project; onClose: () => void }) {
 	const { t } = useTranslation("workspace");
@@ -54,6 +54,7 @@ export function SyncDialog({ project, onClose }: { project: Project; onClose: ()
 	const nameOf = useEntryName();
 	const [execute, { isLoading: running }] = useExecuteSyncMutation();
 	const [picked, setPicked] = useState<Choices>({});
+	const [bulkNote, setBulkNote] = useState<{ set: number; left: number }>();
 	const [result, setResult] = useState<SyncResult>();
 	const [failure, setFailure] = useState<string>();
 
@@ -71,6 +72,7 @@ export function SyncDialog({ project, onClose }: { project: Project; onClose: ()
 		} else {
 			setResult(outcome.data);
 			setPicked({});
+			setBulkNote(undefined);
 			// The old preview still lists the decided conflicts and its token is used up: show what is left now.
 			void refetch();
 		}
@@ -90,6 +92,7 @@ export function SyncDialog({ project, onClose }: { project: Project; onClose: ()
 							setDirection(event.target.value as SyncDirection);
 							setResult(undefined);
 							setPicked({});
+							setBulkNote(undefined);
 						}}
 						sx={{ minWidth: 240 }}
 						slotProps={{ htmlInput: { "data-testid": workspaceTestIds.syncDirection } }}
@@ -134,11 +137,20 @@ export function SyncDialog({ project, onClose }: { project: Project; onClose: ()
 								{t("sync.conflicts", { count: conflicts.length })}
 							</Typography>
 							{(["database", "files"] as const).map((choice) => (
-								<Button key={choice} size="small" variant="outlined" onClick={() => setPicked((current) => withBulkChoice(conflicts, current, choice, direction))} disabled={choiceBlocked(direction, choice)} data-testid={workspaceTestIds.syncAll(choice)}>
+								<Button key={choice} size="small" variant="outlined" onClick={() => {
+										const left = bulkLeftOut(conflicts, choice, direction);
+										setPicked((current) => withBulkChoice(conflicts, current, choice, direction));
+										setBulkNote({ set: conflicts.length - left, left });
+									}} disabled={choiceBlocked(direction, choice)} data-testid={workspaceTestIds.syncAll(choice)}>
 									{t(`sync.all.${choice}`)}
 								</Button>
 							))}
 						</Box>
+						{bulkNote && (
+							<Typography variant="caption" color={bulkNote.left > 0 ? "warning.main" : "text.secondary"} sx={{ display: "block", mb: 1 }} data-testid={workspaceTestIds.syncAllNote}>
+								{t("sync.allNote", { set: bulkNote.set, count: bulkNote.left })}
+							</Typography>
+						)}
 						{hasDeletion && (
 							<Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
 								{t("sync.deletionsApart")}
@@ -189,6 +201,8 @@ function ConflictCard({ conflict, direction, choice, onChoose }: { conflict: Syn
 	const nameOf = useEntryName();
 	const context = documentContext(conflict);
 	const rows = differences(conflict).filter((row) => !context || !["kind", "item", "node"].includes(row.name));
+	const textRows = rows.filter(isTextDiff);
+	const valueRows = rows.filter((row) => !isTextDiff(row));
 	const ofMindmap = conflict.kind.startsWith("mindmap.");
 	const renamed = conflict.renamed_to;
 	return (
@@ -210,79 +224,45 @@ function ConflictCard({ conflict, direction, choice, onChoose }: { conflict: Syn
 					{t("sync.renamedTo", { label: renamed.label ?? renamed.key, percent: Math.round(renamed.similarity * 100) })}
 				</Alert>
 			)}
-			<Box
-				component="table"
-				sx={{
-						width: "100%",
-						fontSize: 13,
-						borderCollapse: "collapse",
-						my: 0.5,
-						"& td": { verticalAlign: "top", whiteSpace: "pre-wrap", wordBreak: "break-word", px: 1 },
-						"& td:first-of-type": { whiteSpace: "nowrap" },
-						"& th": { px: 1, py: 0.5 },
-						// the two sides sit in their own columns with a divider, so it is clear which is which
-						"& .side-files": { borderLeft: 1, borderColor: "divider" },
-						"& thead th": { borderBottom: 1, borderColor: "divider" },
-					}}
-			>
-				{rows.some((row) => !isTextDiff(row)) && (
-					<thead>
-						<tr>
-							<th align="left" />
-							<th align="left">{t("sync.database")}</th>
-							<th align="left" className="side-files">{t("sync.files")}</th>
-						</tr>
-					</thead>
-				)}
-				<tbody>
-					{rows.map((row) => (
-						<tr key={row.name} data-testid={workspaceTestIds.syncDifference(conflict.key, row.name)}>
-							<td>{ofMindmap ? t(`sync.mindmapFields.${row.name}`, { defaultValue: row.name }) : row.name}</td>
-							<TextCells conflictKey={conflict.key} row={row} />
-						</tr>
-					))}
-				</tbody>
-			</Box>
+			{textRows.map((row) => (
+				<Box key={row.name} sx={{ my: 0.5 }} data-testid={workspaceTestIds.syncDifference(conflict.key, row.name)}>
+					<Typography variant="caption" color="text.secondary" component="div">
+						{ofMindmap ? t(`sync.mindmapFields.${row.name}`, { defaultValue: row.name }) : row.name}
+					</Typography>
+					<TextDiff conflictKey={conflict.key} row={row} />
+				</Box>
+			))}
 			<RadioGroup value={choice ?? ""} onChange={(event) => onChoose(event.target.value as SyncChoice)}>
-				{choices.map((value) => (
-					<FormControlLabel
-						key={value}
-						value={value}
-						disabled={choiceBlocked(direction, value)}
-						control={<Radio size="small" slotProps={{ input: { "data-testid": workspaceTestIds.syncChoice(conflict.key, value) } as never }} />}
-						label={
-							<Box>
-								<Typography variant="body2">
-									{t(`sync.choices.${value}`)}
-									{conflict.recommendation === value && (
-										<Chip size="small" color="primary" variant="outlined" label={t("sync.recommended")} sx={{ ml: 1 }} data-testid={workspaceTestIds.syncRecommended(conflict.key, value)} />
-									)}
-								</Typography>
-								<Typography variant="caption" color="text.secondary">
-									{choiceBlocked(direction, value) ? t("sync.blockedByDirection") : t(`sync.effect.${choiceEffect(conflict, value)}`)}
-								</Typography>
-								{conflict.recommendation === value && t(`sync.reason.${conflict.reason}`, { defaultValue: "" }) && (
-									<Typography variant="caption" color="primary" component="div">
-										{t(`sync.reason.${conflict.reason}`)}
-									</Typography>
-								)}
-							</Box>
-						}
-						sx={{ alignItems: "flex-start", mb: 0.5 }}
-					/>
-				))}
+				<Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, my: 0.5 }}>
+					{(["database", "files"] as const).map((side) => (
+						<SideBox key={side} conflict={conflict} side={side} rows={valueRows} ofMindmap={ofMindmap} direction={direction} />
+					))}
+				</Box>
+				<FormControlLabel
+					value="defer"
+					control={<Radio size="small" slotProps={{ input: { "data-testid": workspaceTestIds.syncChoice(conflict.key, "defer") } as never }} />}
+					label={
+						<Typography variant="body2">
+							{t("sync.choices.defer")}
+							<Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+								{t("sync.effect.defer")}
+							</Typography>
+						</Typography>
+					}
+				/>
 			</RadioGroup>
 		</Box>
 	);
 }
 
-/** The two sides of a row; a text that exists on both sides is shown as a line diff instead of twice in full. */
-function TextCells({ conflictKey, row }: { conflictKey: string; row: { name: string; database: string; files: string } }) {
+/** A text that exists on both sides, shown as a line diff instead of twice in full. */
+function TextDiff({ conflictKey, row }: { conflictKey: string; row: { name: string; database: string; files: string } }) {
 	const { t } = useTranslation("workspace");
-	const diff = isTextDiff(row) ? lineDiff(row.database, row.files) : null;
-	if (diff) {
+	const diff = lineDiff(row.database, row.files);
+	if (!diff) return null;
+	{
 		return (
-			<td colSpan={2}>
+			<Box>
 				<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", mb: 0.5 }}>
 					<Chip size="small" label={`− ${t("sync.diffOnlyDatabase")}`} sx={(theme) => ({ bgcolor: alpha(theme.palette.error.main, 0.25) })} />
 					<Chip size="small" label={`+ ${t("sync.diffOnlyFiles")}`} sx={(theme) => ({ bgcolor: alpha(theme.palette.success.main, 0.25) })} />
@@ -297,18 +277,74 @@ function TextCells({ conflictKey, row }: { conflictKey: string; row: { name: str
 						<DiffRow key={index} line={line} skipped={(count) => t("sync.diffSkipped", { count })} emptyLine={t("sync.diffEmptyLine")} />
 					))}
 				</Box>
-			</td>
+			</Box>
 		);
 	}
+}
+
+/**
+ * One side of a conflict as its own box: the database with a solid border (red like the diff), the files with a
+ * dashed one (green). The box holds the values of that side and the option that takes this side.
+ */
+function SideBox({ conflict, side, rows, ofMindmap, direction }: { conflict: SyncConflict; side: "database" | "files"; rows: { name: string; database: string; files: string }[]; ofMindmap: boolean; direction: SyncDirection }) {
+	const { t } = useTranslation("workspace");
+	const missing = conflict[side] === null;
+	const base = side === "database" ? "error" : "success";
+	const blocked = choiceBlocked(direction, side);
 	return (
-		<>
-			<td>
-				<Box sx={{ maxHeight: 160, overflow: "auto" }}>{row.database}</Box>
-			</td>
-			<td>
-				<Box sx={{ maxHeight: 160, overflow: "auto" }}>{row.files}</Box>
-			</td>
-		</>
+		<Box
+			sx={(theme) => ({
+				border: 2,
+				borderStyle: side === "database" ? "solid" : "dashed",
+				borderColor: alpha(theme.palette[base].main, 0.6),
+				borderRadius: 1,
+				p: 1,
+				minWidth: 0,
+				display: "flex",
+				flexDirection: "column",
+			})}
+			data-testid={workspaceTestIds.syncSide(conflict.key, side)}
+		>
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+				<Typography variant="subtitle2" sx={(theme) => ({ color: theme.palette[base].main })}>
+					{t(`sync.${side}`)}
+				</Typography>
+				{missing && <Chip size="small" variant="outlined" label={t("sync.deletedSide")} />}
+			</Box>
+			<Box sx={{ flexGrow: 1, fontSize: 13 }}>
+				{!missing &&
+					rows.map((row) => (
+						<Box key={row.name} sx={{ mb: 0.5 }} data-testid={workspaceTestIds.syncValue(conflict.key, side, row.name)}>
+							<Typography variant="caption" color="text.secondary" component="div">
+								{ofMindmap ? t(`sync.mindmapFields.${row.name}`, { defaultValue: row.name }) : row.name}
+							</Typography>
+							<Box sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 160, overflow: "auto" }}>{row[side]}</Box>
+						</Box>
+					))}
+			</Box>
+			<FormControlLabel
+				value={side}
+				disabled={blocked}
+				control={<Radio size="small" slotProps={{ input: { "data-testid": workspaceTestIds.syncChoice(conflict.key, side) } as never }} />}
+				label={
+					<Box>
+						<Typography variant="body2">
+							{t(`sync.choices.${side}`)}
+							{conflict.recommendation === side && <Chip size="small" color="primary" variant="outlined" label={t("sync.recommended")} sx={{ ml: 1 }} data-testid={workspaceTestIds.syncRecommended(conflict.key, side)} />}
+						</Typography>
+						<Typography variant="caption" color="text.secondary" component="div">
+							{blocked ? t("sync.blockedByDirection") : t(`sync.effect.${choiceEffect(conflict, side)}`)}
+						</Typography>
+						{conflict.recommendation === side && t(`sync.reason.${conflict.reason}`, { defaultValue: "" }) && (
+							<Typography variant="caption" color="primary" component="div">
+								{t(`sync.reason.${conflict.reason}`)}
+							</Typography>
+						)}
+					</Box>
+				}
+				sx={{ alignItems: "flex-start", m: 0, pt: 0.5, borderTop: 1, borderColor: "divider" }}
+			/>
+		</Box>
 	);
 }
 

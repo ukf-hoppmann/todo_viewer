@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SyncConflict, SyncStatus } from "../../../../../../client/src/plugins/workspace/api";
-import { choiceDeletes, decisionsOf, differences, documentContext, entryName, isDeletionConflict, lineDiff, needsAttention, onlyWhitespaceDiffers, originKey, syncView, visibleWhitespace, withBulkChoice, choiceBlocked } from "../../../../../../client/src/plugins/workspace/sync";
+import { choiceDeletes, decisionsOf, differences, documentContext, entryName, isDeletionConflict, lineDiff, needsAttention, onlyWhitespaceDiffers, originKey, syncView, visibleWhitespace, withBulkChoice, bulkLeftOut, choiceBlocked } from "../../../../../../client/src/plugins/workspace/sync";
 
 const status = (state: SyncStatus["state"], extra: Partial<SyncStatus> = {}): SyncStatus => ({ project: "p", state, conflicts: 0, to_database: 0, to_files: 0, files: [], reason: null, last_sync: null, ...extra });
 const on = { mirror_enabled: true };
@@ -40,13 +40,26 @@ describe("deletions", () => {
 		expect(choiceDeletes(changed, "files")).toBe(false);
 	});
 
-	it("leaves the choices that delete out of a bulk choice but sets the harmless ones", () => {
+	it("leaves a deletion out of a bulk choice unless the other side is unchanged since the last sync", () => {
 		const all = [missingInFiles, missingInDatabase, changed];
 
 		expect(withBulkChoice(all, {}, "files")).toEqual({ b: "files", c: "files" });
 		expect(withBulkChoice(all, {}, "database")).toEqual({ a: "database", c: "database" });
 		expect(withBulkChoice(all, { a: "files" }, "database")).toEqual({ a: "database", c: "database" });
 		expect(withBulkChoice(all, { a: "files" }, "files")).toEqual({ a: "files", b: "files", c: "files" });
+	});
+
+	it("takes a deletion into a bulk choice when it loses nothing, and counts the ones left out", () => {
+		const safeInFiles = { ...conflict("s1", "deleted_in_files", entry({}), null), database_changed: false } as SyncConflict;
+		const editedInFiles = { ...conflict("e", "deleted_in_files", entry({}), null), database_changed: true } as SyncConflict;
+		const safeInDatabase = { ...conflict("s2", "deleted_in_database", null, entry({})), files_changed: false } as SyncConflict;
+		const all = [safeInFiles, editedInFiles, safeInDatabase, missingInFiles, changed];
+
+		expect(withBulkChoice(all, {}, "files")).toEqual({ s1: "files", s2: "files", c: "files" });
+		expect(withBulkChoice(all, {}, "database")).toEqual({ s1: "database", e: "database", s2: "database", a: "database", c: "database" });
+		expect(bulkLeftOut(all, "files", "both")).toBe(2);
+		expect(bulkLeftOut(all, "database", "both")).toBe(0);
+		expect(bulkLeftOut(all, "files", "to_files")).toBe(5);
 	});
 });
 

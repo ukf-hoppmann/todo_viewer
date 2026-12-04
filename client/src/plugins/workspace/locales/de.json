@@ -207,7 +207,10 @@
 			"files": "Alle: Dateien"
 		},
 		"blockedByDirection": "Geht gegen die gewählte Richtung und ist gesperrt.",
-		"deletionsApart": "Löschungen gehören nicht zu „Alle“: sie wählst du einzeln.",
+		"deletionsApart": "„Alle“ nimmt eine Löschung nur mit, wenn die andere Seite seit dem letzten Abgleich unverändert ist; alle anderen wählst du einzeln.",
+		"allNote_one": "{{set}} gesetzt, {{count}} einzeln zu entscheiden.",
+		"allNote_other": "{{set}} gesetzt, {{count}} einzeln zu entscheiden.",
+		"deletedSide": "Gelöscht",
 		"transfers": "Übertragungen",
 		"noTransfers": "Nichts zu übertragen.",
 		"targets": {

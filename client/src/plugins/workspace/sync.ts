@@ -50,14 +50,32 @@ export function choiceEffect(conflict: SyncConflict, choice: SyncChoice): string
 
 export type Choices = Record<string, SyncChoice>;
 
-/** The choice for every conflict that a bulk button may set: deletions are left out, they are chosen one by one. */
+/** Whether the side that keeps the entry is unchanged since the last sync, so deleting the entry loses nothing. */
+function deletionLosesNothing(conflict: SyncConflict): boolean {
+	if (conflict.conflict === "deleted_in_files") return conflict.database_changed === false;
+	if (conflict.conflict === "deleted_in_database") return conflict.files_changed === false;
+	return false;
+}
+
+/** Whether a bulk button sets `choice` for this conflict: a deletion only if it loses nothing, otherwise the owner chooses it. */
+function bulkSets(conflict: SyncConflict, choice: SyncChoice): boolean {
+	return !choiceDeletes(conflict, choice) || deletionLosesNothing(conflict);
+}
+
+/** The choice for every conflict that a bulk button may set; a deletion of a changed or unknown entry is left out. */
 export function withBulkChoice(conflicts: readonly SyncConflict[], current: Choices, choice: SyncChoice, direction: SyncDirection = "both"): Choices {
 	const next = { ...current };
 	if (choiceBlocked(direction, choice)) return next;
 	for (const conflict of conflicts) {
-		if (!choiceDeletes(conflict, choice)) next[conflict.key] = choice;
+		if (bulkSets(conflict, choice)) next[conflict.key] = choice;
 	}
 	return next;
+}
+
+/** How many conflicts a bulk button leaves for the owner to decide one by one. */
+export function bulkLeftOut(conflicts: readonly SyncConflict[], choice: SyncChoice, direction: SyncDirection): number {
+	if (choiceBlocked(direction, choice)) return conflicts.length;
+	return conflicts.filter((conflict) => !bulkSets(conflict, choice)).length;
 }
 
 /** The decisions to send, without the ones that defer, and whether one of them deletes (`delete_missing`). */

@@ -207,7 +207,10 @@
 			"files": "All: files"
 		},
 		"blockedByDirection": "Goes against the chosen direction and is disabled.",
-		"deletionsApart": "Deletions are not part of “All”: you choose them one by one.",
+		"deletionsApart": "“All” takes a deletion only if the other side is unchanged since the last sync; you choose every other one by one.",
+		"allNote_one": "{{set}} set, {{count}} to decide one by one.",
+		"allNote_other": "{{set}} set, {{count}} to decide one by one.",
+		"deletedSide": "Deleted",
 		"transfers": "Transfers",
 		"noTransfers": "Nothing to transfer.",
 		"targets": {

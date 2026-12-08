@@ -112,7 +112,7 @@ export default function MemosPage() {
 	return (
 		<Box sx={{ p: 2 }} data-testid={memosTestIds.page}>
 			<Box>
-				<Box sx={{ display: "flex", gap: 1, mb: 1, flexWrap: "wrap", alignItems: "center" }}>
+				<Box sx={{ display: "flex", gap: 1, mb: 1, flexWrap: "wrap", alignItems: "center", position: "sticky", top: 0, zIndex: 2, bgcolor: "background.default", py: 0.5 }}>
 					<Button size="small" disabled={folding.length === 0} onClick={() => state.setAllCollapsed(folding, !allCollapsed)} data-testid={memosTestIds.collapse}>
 						{t(allCollapsed ? "collapse.expand" : "collapse.collapse")}
 					</Button>

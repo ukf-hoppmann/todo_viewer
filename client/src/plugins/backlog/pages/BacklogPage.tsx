@@ -49,7 +49,7 @@ export default function BacklogPage() {
 	return (
 		<Box sx={{ p: 2 }} data-testid={backlogTestIds.page}>
 			<Box>
-				<Box sx={{ display: "flex", gap: 1, mb: 1, flexWrap: "wrap", alignItems: "center" }}>
+				<Box sx={{ display: "flex", gap: 1, mb: 1, flexWrap: "wrap", alignItems: "center", position: "sticky", top: 0, zIndex: 2, bgcolor: "background.default", py: 0.5 }}>
 					{(["Epic", "Story"] as const).map((type) => {
 						const ids = collapsibleIds(items, type, scope);
 						const allCollapsed = ids.length > 0 && ids.every((id) => state.collapsed.includes(id));

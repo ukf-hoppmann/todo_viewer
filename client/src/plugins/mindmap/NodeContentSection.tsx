@@ -1,9 +1,9 @@
 import CloseIcon from "@mui/icons-material/Close";
-import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Tooltip, Typography } from "@mui/material";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog, EntityPicker, IconAction, type Entity } from "../../shared";
-import { useShownStatuses } from "../backlog";
+import { statusColor, useShownStatuses } from "../backlog";
 import { useSearchElementsQuery } from "../workspace";
 import { ItemFromNodeDialog, MemoFromNodeDialog } from "./CreateFromNodeDialogs";
 import {
@@ -97,14 +97,23 @@ export function NodeContentSection({ node }: { node: NodeOut }) {
 					</Typography>
 				)}
 				{data?.items.map((entry) => (
-					<Stack key={entry.uid} direction="row" spacing={0.5} sx={{ alignItems: "center" }} data-testid={mindmapTestIds.contentItem(entry.uid)}>
+					<Stack
+						key={entry.uid}
+						direction="row"
+						spacing={0.5}
+						sx={{ alignItems: "center", borderLeft: 4, borderColor: statusColor(entry.status), pl: 1, my: 0.25 }}
+						data-testid={mindmapTestIds.contentItem(entry.uid)}
+						data-status={entry.status}
+					>
 						<Typography variant="body2" noWrap sx={{ flexGrow: 1, minWidth: 0 }} title={entry.title}>
 							{entry.label} — {entry.title}
 						</Typography>
-						<Typography variant="caption" color="text.secondary">
-							{entry.status}
-							{entry.explicit ? "" : ` · ${t("content.inherited")}`}
-						</Typography>
+						<Chip size="small" label={entry.status} sx={{ bgcolor: statusColor(entry.status), color: "common.white", flexShrink: 0 }} />
+						{!entry.explicit && (
+							<Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
+								{t("content.inherited")}
+							</Typography>
+						)}
 						{entry.explicit && (
 							<IconAction label={t("content.unassign", { label: entry.label })} icon={CloseIcon} onClick={() => void unassignItem(entry.uid).unwrap().catch(fail)} testId={mindmapTestIds.unassign(entry.uid)} />
 						)}

@@ -12,6 +12,7 @@ import { Box, IconButton, InputBase, Typography } from "@mui/material";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { memo, useRef, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { statusColor } from "../backlog";
 import { dropPosition, IconAction, ProgressRing } from "../../shared";
 import { NODE_MIME, type BranchSource } from "./domain/branches";
 import { markLook, nodeLook, type DropZone } from "./domain/tree";
@@ -19,7 +20,7 @@ import { useMapActions } from "./mapActions";
 import { NODE_HEIGHT, NODE_WIDTH, type DropZones, type Side } from "./mindmapLayout";
 import { mindmapTestIds } from "./testIds";
 
-export type TopicData = { id: string; title: string; isRoot: boolean; hasChildren: boolean; isProject?: boolean; noAdd?: boolean; hasNotes?: boolean; version?: number; projectUid?: string; treeUid?: string; treeCount?: number; frameShared?: boolean; state?: string; mark?: string | null; total?: number; done?: number; open: boolean; selected: boolean; editing: boolean; dragging?: boolean; drop?: DropZone; zones?: DropZones };
+export type TopicData = { id: string; title: string; isRoot: boolean; hasChildren: boolean; isProject?: boolean; noAdd?: boolean; hasNotes?: boolean; version?: number; projectUid?: string; treeUid?: string; treeCount?: number; frameShared?: boolean; state?: string; accent?: string; mark?: string | null; total?: number; done?: number; open: boolean; selected: boolean; editing: boolean; dragging?: boolean; drop?: DropZone; zones?: DropZones };
 export type TopicNode = Node<TopicData, "topic">;
 
 /** The four sides an edge can leave or reach a node by; the id is the one `edgeSides` names. */
@@ -42,7 +43,7 @@ const HIDDEN_HANDLE = { opacity: 0, pointerEvents: "none" } as const;
  * an edge can leave a parent and reach a child on any side (the map around the root puts children on all sides).
  */
 export const MindmapNode = memo(function MindmapNode({ data }: NodeProps<TopicNode>) {
-	const { id, title, isRoot, isProject = false, noAdd = false, hasChildren, hasNotes, version = 0, projectUid = "", treeUid = "", treeCount = 1, frameShared = false, state = "idea", mark = null, total = 0, done = 0, open, selected, editing, dragging, drop, zones = "normal" } = data;
+	const { id, title, isRoot, isProject = false, noAdd = false, hasChildren, hasNotes, version = 0, projectUid = "", treeUid = "", treeCount = 1, frameShared = false, state = "idea", accent, mark = null, total = 0, done = 0, open, selected, editing, dragging, drop, zones = "normal" } = data;
 	const { t } = useTranslation("mindmap");
 	const actions = useMapActions();
 	const marked = isRoot ? markLook(null) : markLook(mark);
@@ -62,6 +63,7 @@ export const MindmapNode = memo(function MindmapNode({ data }: NodeProps<TopicNo
 			data-selected={selected}
 			data-state={isRoot ? undefined : state}
 			data-mark={marked.icon}
+			data-accent={accent}
 			data-drop={drop}
 			className={isRoot ? undefined : "nodrag nopan"}
 			draggable={!isRoot && !isProject && !editing}
@@ -101,9 +103,9 @@ export const MindmapNode = memo(function MindmapNode({ data }: NodeProps<TopicNo
 				gap: 0.5,
 				borderRadius: isRoot ? 1 : 4,
 				border: "2px solid",
-				borderColor: selected || isRoot || isProject || drop === "inside" ? "primary.main" : frameShared && treeCount > 1 ? "secondary.main" : "divider",
+				borderColor: selected || isRoot || isProject || drop === "inside" ? "primary.main" : accent ? statusColor(accent) : frameShared && treeCount > 1 ? "secondary.main" : "divider",
 				borderStyle: drop === "inside" || look.dashed ? "dashed" : "solid",
-				bgcolor: selected || drop === "inside" ? "action.selected" : look.hollow ? "transparent" : "background.paper",
+				bgcolor: selected || drop === "inside" ? "action.selected" : accent ? `${statusColor(accent)}33` : look.hollow ? "transparent" : "background.paper",
 				opacity: dragging ? 0.5 : marked.dimmed ? 0.45 : look.dimmed ? 0.55 : 1,
 				cursor: isRoot ? "default" : "pointer",
 				"& .mindmap-node-actions": { visibility: "hidden" },

@@ -8,8 +8,9 @@ wieder her.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from viewer.plugins.mindmap.domain.model import MindmapViolation
 
@@ -45,6 +46,8 @@ class NodeStats:
     total: int
     done: int
     state: str
+    #: Status → Zahl der nicht gelöschten Items über Knoten und Unterknoten, unabhängig vom Statusfilter.
+    status_counts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -185,6 +188,7 @@ def overview(
             total=len(counting),
             done=sum(1 for item in counting if item.status == _COMPLETED),
             state=state_of(item.status for item in found),
+            status_counts=dict(Counter(item.status for item in found)),
         )
     return Overview(
         stats,

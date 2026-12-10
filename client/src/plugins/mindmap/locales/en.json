@@ -78,6 +78,10 @@
 		"in_progress": "In progress",
 		"done": "Done"
 	},
+	"colorStatus": {
+		"show": "Colour nodes by the status of their items",
+		"hide": "Turn off colouring by status"
+	},
 	"unassigned": {
 		"show": "Show unassigned items",
 		"hide": "Hide unassigned items",

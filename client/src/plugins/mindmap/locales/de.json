@@ -78,6 +78,10 @@
 		"in_progress": "In Arbeit",
 		"done": "Erledigt"
 	},
+	"colorStatus": {
+		"show": "Knoten nach Status der Items einfärben",
+		"hide": "Einfärbung nach Status ausschalten"
+	},
 	"unassigned": {
 		"show": "Nicht zugeordnete Items anzeigen",
 		"hide": "Nicht zugeordnete Items ausblenden",

@@ -3424,6 +3424,10 @@ export interface components {
              * @default idea
              */
             state: string;
+            /** Status Counts */
+            status_counts?: {
+                [key: string]: number;
+            };
             /** Text */
             text: string | null;
             /** Title */

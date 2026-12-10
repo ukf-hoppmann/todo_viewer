@@ -1,4 +1,5 @@
 import InboxIcon from "@mui/icons-material/Inbox";
+import PaletteIcon from "@mui/icons-material/PaletteOutlined";
 import { Alert, Badge, Box, Breadcrumbs, IconButton, Link, Tooltip, Typography } from "@mui/material";
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -10,7 +11,7 @@ import { useShownStatuses } from "../../backlog";
 import { useDeleteElement, useProjectSelection } from "../../workspace";
 import { errorMessage, useAssignItemMutation, useCreateNodeMutation, useGetTreeQuery, useGetTreesQuery, useListMapsQuery, useListTrashedNodesQuery, useMoveNodeMutation, useRestoreAndMoveNodeMutation, useRemoveNodeFromMapMutation, useUpdateNodeMutation, type ItemRefOut, type NodeTreeOut, type TrashedNodeOut, type TreeNodeOut } from "../api";
 import { chooseMap } from "../domain/maps";
-import { COMBINED_ROOT, canDropItem, combinedTree, dropPlacement, filterByMark, filterByState, focusPath, isOpen, liftLinks, restorePlacement, shownProject, toggledFold, visibleNodes, type DropZone } from "../domain/tree";
+import { COMBINED_ROOT, accentStatus, canDropItem, combinedTree, dropPlacement, filterByMark, filterByState, focusPath, isOpen, liftLinks, restorePlacement, shownProject, toggledFold, visibleNodes, type DropZone, type ProjectSums } from "../domain/tree";
 import type { TreeOut } from "../api";
 import { BranchDialog } from "../BranchDialog";
 import { TransferBranchDialog } from "../TransferBranchDialog";
@@ -52,7 +53,7 @@ export default function MindmapPage() {
 	const { visible, marked, mark } = useProjectSelection();
 	const project = shownProject(visible, marked);
 	const statuses = useShownStatuses();
-	const { view, setView, chosenMaps, chooseMapOf, fold, setFold, selected, setSelected, hiddenStates, hiddenMarks, showUnassigned, setShowUnassigned, unassignedWidth, setUnassignedWidth, showTrash, showDependencies, highlightShared, layout: mode } = useMindmapState();
+	const { view, setView, chosenMaps, chooseMapOf, fold, setFold, selected, setSelected, hiddenStates, hiddenMarks, showUnassigned, setShowUnassigned, unassignedWidth, setUnassignedWidth, showTrash, showDependencies, highlightShared, colorByStatus, setColorByStatus, layout: mode } = useMindmapState();
 	const all = view === "all";
 	// The single view loads the tree of one project, the overall view those of all visible projects.
 	// The single view shows the map chosen in the sidebar list: the project tree, or a free map of the project (named by `tree`).
@@ -71,7 +72,7 @@ export default function MindmapPage() {
 		// A response that belongs to other projects (the selection just changed) is not used.
 		const trees: readonly TreeOut[] | undefined = several && several.length === visible.length && several.every((entry, index) => entry.project_uid === visible[index]!.uid) ? several : undefined;
 		const own = new Map(visible.map((entry, index) => [entry.uid, trees?.[index]?.nodes ?? NO_NODES]));
-		const makeProject = (entry: (typeof visible)[number], sums: { position: number; total: number; done: number; state: string }): TreeNodeOut => ({
+		const makeProject = (entry: (typeof visible)[number], sums: ProjectSums): TreeNodeOut => ({
 			uid: entry.uid, project_uid: entry.uid, label: "", title: entry.name, text: null, tree_uid: "", parent_uid: null, version: 0, documents: [], mark: null, tree_count: 1, ...sums,
 		});
 		const markedTree = marked ? trees?.[visible.findIndex((entry) => entry.uid === marked.uid)] : undefined;
@@ -345,6 +346,7 @@ export default function MindmapPage() {
 							treeCount: entry.node?.tree_count,
 							frameShared: highlightShared,
 							state: entry.node?.state,
+							accent: colorByStatus && entry.node ? accentStatus(entry.node.status_counts) : undefined,
 							mark: entry.node?.mark,
 							total: entry.node?.total,
 							done: entry.node?.done,
@@ -360,7 +362,7 @@ export default function MindmapPage() {
 					},
 				];
 			}),
-		[shown, layout, rootPosition, mode, rootTitle, all, byProject, selected, editing, drag, highlightShared],
+		[shown, layout, rootPosition, mode, rootTitle, all, byProject, selected, editing, drag, highlightShared, colorByStatus],
 	);
 	const treeEdges: Edge[] = useMemo(
 		() =>
@@ -446,6 +448,18 @@ export default function MindmapPage() {
 				<Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
 					{t("page.hint")}
 				</Typography>
+				<Tooltip title={t(colorByStatus ? "colorStatus.hide" : "colorStatus.show")}>
+					<IconButton
+						size="small"
+						color={colorByStatus ? "primary" : "default"}
+						aria-pressed={colorByStatus}
+						aria-label={t(colorByStatus ? "colorStatus.hide" : "colorStatus.show")}
+						onClick={() => setColorByStatus(!colorByStatus)}
+						data-testid={mindmapTestIds.colorStatusToggle}
+					>
+						<PaletteIcon fontSize="small" />
+					</IconButton>
+				</Tooltip>
 				{unassignedAvailable && (
 					<Tooltip title={t(showUnassigned ? "unassigned.hide" : "unassigned.show")}>
 						<IconButton

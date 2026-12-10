@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMBINED_ROOT, canDropItem, combinedState, combinedTree, defaultOpen, dropPlacement, filterByMark, filterByState, focusPath, isOpen, liftLinks, markLook, nodeLook, parentForNewNode, restorePlacement, shownProject, toggledFold, visibleNodes } from "../../../../../../client/src/plugins/mindmap/domain/tree";
+import { COMBINED_ROOT, accentStatus, sumStatusCounts, canDropItem, combinedState, combinedTree, defaultOpen, dropPlacement, filterByMark, filterByState, focusPath, isOpen, liftLinks, markLook, nodeLook, parentForNewNode, restorePlacement, shownProject, toggledFold, visibleNodes } from "../../../../../../client/src/plugins/mindmap/domain/tree";
 import { node } from "../../../../../helpers/client/mindmapFixtures";
 
 const nodes = [node("a"), node("b", null, 1), node("a1", "a"), node("a2", "a", 1), node("a11", "a1"), node("a111", "a11")];
@@ -379,5 +379,20 @@ describe("liftLinks", () => {
 	it("does not loop on a cycle in the data", () => {
 		const loop = new Map<string, string | null>([["x", "y"], ["y", "x"]]);
 		expect(liftLinks([link("x", "b1")], new Set(["b1"]), loop)).toEqual([]);
+	});
+});
+
+describe("accentStatus", () => {
+	it("takes the most pressing status among the items and ignores rejected ones", () => {
+		expect(accentStatus(undefined)).toBeUndefined();
+		expect(accentStatus({ Rejected: 3 })).toBeUndefined();
+		expect(accentStatus({ Completed: 2, Open: 1 })).toBe("Open");
+		expect(accentStatus({ Open: 1, "In progress": 1 })).toBe("In progress");
+		expect(accentStatus({ Open: 4, "Awaiting confirmation": 1, "In progress": 2 })).toBe("Awaiting confirmation");
+		expect(accentStatus({ Completed: 2 })).toBe("Completed");
+	});
+
+	it("sums the counts of several nodes", () => {
+		expect(sumStatusCounts([{ Open: 1 }, undefined, { Open: 2, Completed: 1 }])).toEqual({ Open: 3, Completed: 1 });
 	});
 });

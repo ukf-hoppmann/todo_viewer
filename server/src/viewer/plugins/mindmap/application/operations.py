@@ -86,6 +86,8 @@ class TreeNodeOut(NodeOut):
     done: int = 0
     #: `idea`, `planned`, `in_progress` oder `done`; unabhängig vom Statusfilter, `Rejected` zählt nicht.
     state: str = "idea"
+    #: Status → Zahl der Items (ohne gelöschte) über den Knoten und seine Unterknoten; unabhängig vom Statusfilter.
+    status_counts: dict[str, int] = field(default_factory=dict)
     #: In wie vielen Bäumen (ohne Papierkorb) der Knoten steht; mehr als 1: ein übertragener Ast.
     tree_count: int = 1
 
@@ -513,6 +515,7 @@ def tree_out(view: TreeView, stats: TreeStats) -> TreeOut:
                 total=counted.total if counted else 0,
                 done=counted.done if counted else 0,
                 state=counted.state if counted else "idea",
+                status_counts=dict(counted.status_counts) if counted else {},
                 tree_count=view.tree_counts.get(node.uid, 1),
             )
         )
@@ -783,6 +786,7 @@ def _tree_node(services: MindmapServices, uid: str, tree: str | None) -> TreeNod
         total=stats.total if stats else 0,
         done=stats.done if stats else 0,
         state=stats.state if stats else "idea",
+        status_counts=dict(stats.status_counts) if stats else {},
     )
 
 

@@ -55,9 +55,9 @@ def test_every_item_counts_exactly_once_also_across_empty_nodes() -> None:
 
     result = rules.overview(items, {"epic": "a", "other": "b"}, LIVE, PARENT)
 
-    assert result.stats["a"] == NodeStats(total=3, done=0, state=rules.STATE_PLANNED)
+    assert result.stats["a"] == NodeStats(total=3, done=0, state=rules.STATE_PLANNED, status_counts={"Open": 3})
     assert result.stats["b"].total == 1
-    assert result.stats["c"] == NodeStats(total=0, done=0, state=rules.STATE_IDEA)  # leerer Knoten
+    assert result.stats["c"] == NodeStats(total=0, done=0, state=rules.STATE_IDEA, status_counts={})  # leerer Knoten
     assert sum(1 for node in result.effective.values() if node) == 3
 
 
@@ -85,8 +85,8 @@ def test_the_status_filter_decides_what_counts_but_not_the_state() -> None:
     everything = rules.overview(items, assigned, LIVE, PARENT).stats["a"]
     only_open = rules.overview(items, assigned, LIVE, PARENT, statuses={"Open"}).stats["a"]
 
-    assert everything == NodeStats(total=2, done=1, state=rules.STATE_ACTIVE)
-    assert only_open == NodeStats(total=1, done=0, state=rules.STATE_ACTIVE)
+    assert everything == NodeStats(total=2, done=1, state=rules.STATE_ACTIVE, status_counts={"Completed": 1, "Open": 1})
+    assert only_open == NodeStats(total=1, done=0, state=rules.STATE_ACTIVE, status_counts={"Completed": 1, "Open": 1})
 
 
 def test_the_filter_also_applies_to_the_unassigned_items() -> None:
@@ -119,7 +119,7 @@ def test_rejected_items_count_in_the_number_but_not_in_the_state() -> None:
 
     stats = rules.overview(items, {"r": "a", "c": "a"}, LIVE, PARENT).stats["a"]
 
-    assert stats == NodeStats(total=2, done=1, state=rules.STATE_DONE)
+    assert stats == NodeStats(total=2, done=1, state=rules.STATE_DONE, status_counts={"Rejected": 1, "Completed": 1})
 
 
 def test_the_state_comes_from_the_subtree_not_from_the_node_alone() -> None:
@@ -188,3 +188,13 @@ def test_the_subtree_of_a_node_holds_it_and_its_live_descendants_and_passes_chil
     assert rules.subtree_nodes("e", LIVE, PARENT) == {"e"}
     assert rules.subtree_nodes("a", {"a", "c"}, PARENT) == {"a", "c"}  # b liegt im Papierkorb
     assert rules.subtree_nodes("a", {"a", "d"}, {"a": None, "b": "a", "d": "b"}) == {"a", "d"}
+
+
+def test_status_counts_sum_up_over_sub_nodes_and_ignore_the_status_filter_and_the_trash() -> None:
+    items = [item("t1", "Open"), item("t2", "Awaiting confirmation"), item("t3", "Open"), item("t4", "Open", deleted=True)]
+
+    result = rules.overview(items, {"t1": "b", "t2": "c", "t3": "c", "t4": "c"}, LIVE, PARENT, statuses=("Completed",))
+
+    assert result.stats["b"].status_counts == {"Open": 1}
+    assert result.stats["a"].status_counts == {"Open": 2, "Awaiting confirmation": 1}
+    assert result.stats["e"].status_counts == {}

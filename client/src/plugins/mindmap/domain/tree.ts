@@ -213,11 +213,36 @@ export function combinedState(states: readonly string[]): string {
 	return "in_progress";
 }
 
+/** The backlog statuses by how much they need the owner's eye: the first one present colours the node (`accentStatus`). */
+const ACCENT_ORDER = ["Awaiting confirmation", "In progress", "Open", "Completed"] as const;
+
+/** The status that colours a node: the most pressing one among its items (`Rejected` never counts); none without items. */
+export function accentStatus(counts: Readonly<Record<string, number>> | undefined): string | undefined {
+	return ACCENT_ORDER.find((status) => (counts?.[status] ?? 0) > 0);
+}
+
+/** The sum of several status counts. */
+export function sumStatusCounts(all: ReadonlyArray<Readonly<Record<string, number>> | undefined>): Record<string, number> {
+	const sum: Record<string, number> = {};
+	for (const counts of all) for (const [status, count] of Object.entries(counts ?? {})) sum[status] = (sum[status] ?? 0) + count;
+	return sum;
+}
+
 /** What a node of the overall view needs besides its place: the counts and the state. */
 export interface CountedNode extends PlacedNode {
 	total: number;
 	done: number;
 	state: string;
+	status_counts?: Record<string, number>;
+}
+
+/** What a project node of the overall view gets from its top nodes. */
+export interface ProjectSums {
+	position: number;
+	total: number;
+	done: number;
+	state: string;
+	status_counts: Record<string, number>;
 }
 
 /**
@@ -229,7 +254,7 @@ export interface CountedNode extends PlacedNode {
 export function combinedTree<P extends { uid: string }, T extends CountedNode>(
 	projects: readonly P[],
 	trees: ReadonlyArray<readonly T[]>,
-	makeProject: (project: P, own: { position: number; total: number; done: number; state: string }) => T,
+	makeProject: (project: P, own: ProjectSums) => T,
 ): T[] {
 	return projects.flatMap((project, position) => {
 		const nodes = trees[position] ?? [];
@@ -239,6 +264,7 @@ export function combinedTree<P extends { uid: string }, T extends CountedNode>(
 			total: top.reduce((sum, entry) => sum + entry.total, 0),
 			done: top.reduce((sum, entry) => sum + entry.done, 0),
 			state: combinedState(top.map((entry) => entry.state)),
+			status_counts: sumStatusCounts(top.map((entry) => entry.status_counts)),
 		};
 		return [makeProject(project, own), ...nodes.map((entry) => (entry.parent_uid ? entry : { ...entry, parent_uid: project.uid }))];
 	});

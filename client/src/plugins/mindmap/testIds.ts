@@ -83,6 +83,7 @@ export const mindmapTestIds = {
 	treeJumpMenu: "mindmap.tree-jump-menu",
 	treeJump: (tree: string) => `mindmap.tree-jump.${tree}`,
 	sharedSwitch: "mindmap.shared-switch",
+	colorStatusToggle: "mindmap.color-status-toggle",
 	itemNodeTrees: "mindmap.item-node-trees",
 	removedSection: "mindmap.removed-section",
 	removedEntry: (tree: string) => `mindmap.removed-entry.${tree}`,
